@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pulse Pro | Advanced Trading Terminal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        
+        :root {
+            /* Dark Mode (Default) */
+            --bg-main: #0b0e11;
+            --bg-nav: #161a1e;
+            --bg-card: #1e2329;
+            --text-main: #eaecef;
+            --text-muted: #848e9c;
+            --border: #2b3139;
+            --yellow: #f3ba2f;
+            --up: #0ecb81;
+            --down: #f6465d;
+        }
+
+        body.light-mode {
+            --bg-main: #f0f2f5;
+            --bg-nav: #ffffff;
+            --bg-card: #ffffff;
+            --text-main: #1e2323;
+            --text-muted: #707a8a;
+            --border: #e6e8ea;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            transition: background-color 0.3s ease, color 0.3s ease;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .bg-card { background-color: var(--bg-card); }
+        .bg-nav { background-color: var(--bg-nav); }
+        .border-main { border-color: var(--border); }
+        .text-muted { color: var(--text-muted); }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: var(--bg-main); }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+        .binance-btn-buy { background-color: var(--up); color: #000; }
+        .binance-btn-sell { background-color: var(--down); color: #fff; }
+
+        #notification-container {
+            position: fixed;
+            top: 1rem;
+            right: 1rem;
+            z-index: 9999;
+            pointer-events: none;
+        }
+        .toast {
+            background: var(--bg-card);
+            border-left: 4px solid var(--yellow);
+            color: var(--text-main);
+            padding: 12px 20px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.2);
+            animation: slideIn 0.3s ease-out forwards;
+            pointer-events: auto;
+        }
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        .trade-grid {
+            display: grid;
+            grid-template-columns: 1fr 300px 320px;
+            gap: 1px;
+            background-color: var(--border);
+            height: 100%;
+        }
+
+        @media (max-width: 1024px) {
+            .trade-grid {
+                display: flex;
+                flex-direction: column;
+                background-color: var(--bg-main);
+                height: auto;
+                overflow-y: auto;
+            }
+            .mobile-trade-tabs button.active {
+                color: var(--yellow);
+                border-bottom: 2px solid var(--yellow);
+            }
+        }
+
+        .active-nav-pill {
+            background-color: var(--yellow);
+            color: black !important;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <div id="notification-container"></div>
+
+    <!-- Global Market Bar -->
+    <div class="h-8 bg-black text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500 flex items-center px-4 gap-6 overflow-x-auto no-scrollbar border-b border-white/5" id="global-stats-bar">
+        <span>Syncing Global Data...</span>
+    </div>
+
+    <!-- Header -->
+    <header class="h-16 bg-nav border-b border-main flex items-center justify-between px-4 md:px-8 z-50 sticky top-0 transition-colors">
+        <div class="flex items-center gap-6">
+            <div class="flex items-center gap-2 cursor-pointer" onclick="app.setActiveNav('home')">
+                <i data-lucide="zap" class="text-[var(--yellow)] w-6 h-6 fill-current"></i>
+                <span class="font-extrabold text-xl tracking-tighter uppercase hidden sm:block">Pulse<span class="text-[var(--yellow)]">Pro</span></span>
+            </div>
+            <nav class="hidden md:flex items-center gap-2">
+                <button onclick="app.setActiveNav('home')" id="btn-home" class="px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest transition-all">Home</button>
+                <button onclick="app.setActiveNav('market')" id="btn-market" class="px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest transition-all">Market</button>
+                <button onclick="app.setActiveNav('trade')" id="btn-trade" class="px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest transition-all">Trade</button>
+                <button onclick="app.setActiveNav('portfolio')" id="btn-portfolio" class="px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest transition-all">Wallet</button>
+            </nav>
+        </div>
+        
+        <div class="flex items-center gap-2 md:gap-4">
+            <div class="hidden xs:flex flex-col items-end leading-none">
+                <span class="text-[9px] text-muted uppercase font-black mb-1">Portfolio</span>
+                <span class="text-sm font-black text-[var(--up)]" id="nav-equity">$0.00</span>
+            </div>
+            
+            <div class="h-8 w-[1px] bg-zinc-200 dark:bg-zinc-800 mx-1 hidden sm:block"></div>
+            
+            <div class="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-900 rounded-xl p-1 border border-main">
+                <button onclick="app.toggleTheme()" class="p-2 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-lg transition-colors text-muted hover:text-[var(--yellow)]">
+                    <i data-lucide="sun" id="theme-icon-sun" class="w-4 h-4 hidden"></i>
+                    <i data-lucide="moon" id="theme-icon-moon" class="w-4 h-4"></i>
+                </button>
+                <button onclick="app.fetchCoins()" class="p-2 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-lg transition-colors text-muted">
+                    <i data-lucide="refresh-cw" id="refresh-icon" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Content -->
+    <main id="main-content" class="flex-1 flex flex-col overflow-hidden relative">
+        <!-- Content injected by JS -->
+    </main>
+
+    <!-- Mobile Navigation -->
+    <nav class="md:hidden h-16 bg-nav border-t border-main flex items-center justify-around fixed bottom-0 left-0 right-0 z-50">
+        <button onclick="app.setActiveNav('home')" class="flex flex-col items-center gap-1 nav-btn-mobile" id="m-nav-home">
+            <i data-lucide="home" class="w-5 h-5"></i>
+            <span class="text-[9px] font-black uppercase">Home</span>
+        </button>
+        <button onclick="app.setActiveNav('market')" class="flex flex-col items-center gap-1 nav-btn-mobile" id="m-nav-market">
+            <i data-lucide="bar-chart-2" class="w-5 h-5"></i>
+            <span class="text-[9px] font-black uppercase">Market</span>
+        </button>
+        <button onclick="app.setActiveNav('trade')" class="flex flex-col items-center gap-1 nav-btn-mobile" id="m-nav-trade">
+            <i data-lucide="repeat" class="w-5 h-5"></i>
+            <span class="text-[9px] font-black uppercase">Trade</span>
+        </button>
+        <button onclick="app.setActiveNav('portfolio')" class="flex flex-col items-center gap-1 nav-btn-mobile" id="m-nav-portfolio">
+            <i data-lucide="wallet" class="w-5 h-5"></i>
+            <span class="text-[9px] font-black uppercase">Wallet</span>
+        </button>
+    </nav>
+
+    <script>
+        const API = 'https://api.coinpaprika.com/v1';
+
+        const app = {
+            coins: [],
+            exchanges: [],
+            global: null,
+            balance: 50000.00,
+            holdings: {}, 
+            activeNav: 'home',
+            selectedCoinId: 'btc-bitcoin',
+            tradeViewTab: 'trade',
+            chart: null,
+            theme: 'dark',
+            marketSearch: '',
+            marketSubTab: 'coins',
+            conversionResult: null,
+
+            init() {
+                // Load theme
+                const savedTheme = localStorage.getItem('pulse-theme');
+                if(savedTheme === 'light') this.toggleTheme();
+
+                this.fetchCoins();
+                setInterval(() => this.fetchCoins(), 30000);
+            },
+
+            toggleTheme() {
+                this.theme = this.theme === 'dark' ? 'light' : 'dark';
+                document.body.classList.toggle('light-mode');
+                document.getElementById('theme-icon-sun').classList.toggle('hidden');
+                document.getElementById('theme-icon-moon').classList.toggle('hidden');
+                localStorage.setItem('pulse-theme', this.theme);
+                this.render();
+            },
+
+            async fetchCoins() {
+                const icon = document.getElementById('refresh-icon');
+                if(icon) icon.classList.add('animate-spin');
+                try {
+                    const [tickersRes, globalRes, exchangesRes] = await Promise.all([
+                        fetch(`${API}/tickers`),
+                        fetch(`${API}/global`),
+                        fetch(`${API}/exchanges`)
+                    ]);
+                    this.coins = await tickersRes.json();
+                    this.global = await globalRes.json();
+                    this.exchanges = await exchangesRes.json();
+                    this.updateGlobalBar();
+                    this.render();
+                } catch (e) {
+                    this.notify("API Sync Failed", "fail");
+                } finally {
+                    if(icon) icon.classList.remove('animate-spin');
+                }
+            },
+
+            updateGlobalBar() {
+                const bar = document.getElementById('global-stats-bar');
+                if(!this.global) return;
+                bar.innerHTML = `
+                    <span>Crypto: ${this.global.cryptocurrencies_number}</span>
+                    <span>Cap: ${this.formatCompact(this.global.market_cap_usd)}</span>
+                    <span>24h Vol: ${this.formatCompact(this.global.volume_24h_usd)}</span>
+                    <span>BTC Dominance: ${this.global.bitcoin_dominance_percentage}%</span>
+                `;
+            },
+
+            setActiveNav(nav) {
+                this.activeNav = nav;
+                if(nav === 'trade') this.fetchCoinDetails(this.selectedCoinId);
+                this.render();
+            },
+
+            async fetchCoinDetails(id) {
+                try {
+                    const markets = await fetch(`${API}/coins/${id}/markets`).then(r => r.json());
+                    this.coinMarkets = Array.isArray(markets) ? markets.slice(0, 8) : [];
+                    this.render();
+                } catch (e) {}
+            },
+
+            async runConversion() {
+                const amount = document.getElementById('conv-amount').value || 1;
+                const base = document.getElementById('conv-base').value;
+                const quote = document.getElementById('conv-quote').value;
+                try {
+                    const res = await fetch(`${API}/price-converter?base_currency_id=${base}&quote_currency_id=${quote}&amount=${amount}`);
+                    this.conversionResult = await res.json();
+                    this.render();
+                } catch (e) {
+                    this.notify("Converter Offline", "fail");
+                }
+            },
+
+            notify(msg, type = 'info') {
+                const container = document.getElementById('notification-container');
+                const toast = document.createElement('div');
+                toast.className = 'toast';
+                if(type === 'fail') toast.style.borderLeftColor = 'var(--down)';
+                if(type === 'success') toast.style.borderLeftColor = 'var(--up)';
+                toast.innerHTML = `<p class="text-xs font-bold">${msg}</p>`;
+                container.appendChild(toast);
+                setTimeout(() => toast.remove(), 3000);
+            },
+
+            formatPrice(val) {
+                return new Intl.NumberFormat('en-US', {
+                    style: 'currency', currency: 'USD', minimumFractionDigits: val < 1 ? 4 : 2
+                }).format(val);
+            },
+
+            formatCompact(val) {
+                return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(val);
+            },
+
+            getTotalEquity() {
+                let cryptoVal = 0;
+                Object.keys(this.holdings).forEach(id => {
+                    const coin = this.coins.find(c => c.id === id);
+                    if(coin) cryptoVal += this.holdings[id].amount * coin.quotes.USD.price;
+                });
+                return this.balance + cryptoVal;
+            },
+
+            render() {
+                const main = document.getElementById('main-content');
+                const equity = this.getTotalEquity();
+                document.getElementById('nav-equity').innerText = this.formatPrice(equity);
+
+                // Desktop Nav Update
+                ['home', 'market', 'trade', 'portfolio'].forEach(id => {
+                    const btn = document.getElementById(`btn-${id}`);
+                    const mBtn = document.getElementById(`m-nav-${id}`);
+                    if(btn) {
+                        btn.classList.toggle('active-nav-pill', this.activeNav === id);
+                        btn.classList.toggle('text-muted', this.activeNav !== id);
+                    }
+                    if(mBtn) mBtn.classList.toggle('text-[var(--yellow)]', this.activeNav === id);
+                });
+
+                switch(this.activeNav) {
+                    case 'home': this.renderHome(main); break;
+                    case 'market': this.renderMarkets(main); break;
+                    case 'trade': this.renderTrade(main); break;
+                    case 'portfolio': this.renderPortfolio(main); break;
+                }
+                lucide.createIcons();
+            },
+
+            renderHome(el) {
+                const equity = this.getTotalEquity();
+                const pnl = equity - 50000;
+                el.innerHTML = `
+                <div class="flex-1 overflow-y-auto p-4 md:p-10 space-y-8 pb-32 animate-in fade-in duration-300">
+                    <div class="max-w-5xl mx-auto space-y-10">
+                        <div class="bg-card border border-main rounded-[2.5rem] p-8 md:p-12 shadow-2xl flex flex-col md:flex-row justify-between items-center gap-8 relative overflow-hidden">
+                            <div class="relative z-10 text-center md:text-left">
+                                <p class="text-muted text-[10px] font-black uppercase tracking-widest mb-2">Simulated Account Balance</p>
+                                <h1 class="text-4xl md:text-6xl font-black tracking-tighter">${this.formatPrice(equity)}</h1>
+                                <div class="mt-4 flex items-center gap-2 justify-center md:justify-start">
+                                    <span class="px-3 py-1 rounded-full text-xs font-black ${pnl >= 0 ? 'bg-[var(--up)]/10 text-[var(--up)]' : 'bg-[var(--down)]/10 text-[var(--down)]'}">
+                                        ${pnl >= 0 ? '+' : ''}${this.formatPrice(pnl)}
+                                    </span>
+                                </div>
+                                <div class="mt-10 flex flex-wrap gap-4 justify-center md:justify-start">
+                                    <button onclick="app.setActiveNav('trade')" class="bg-[var(--yellow)] text-black px-10 py-4 rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl shadow-[var(--yellow)]/20 active:scale-95 transition-all">Start Trading</button>
+                                    <button onclick="app.balance += 5000; app.render(); app.notify('+$5,000 Reloaded', 'success')" class="bg-zinc-100 dark:bg-white/5 border border-main px-10 py-4 rounded-2xl font-black text-xs uppercase hover:bg-zinc-200 dark:hover:bg-white/10 transition-all">Reload</button>
+                                </div>
+                            </div>
+                            <div class="hidden md:block opacity-10"><i data-lucide="wallet" class="w-48 h-48"></i></div>
+                        </div>
+
+                        <!-- Price Converter -->
+                        <div class="bg-card border border-main rounded-3xl p-8 shadow-lg">
+                            <h3 class="font-black text-[10px] text-muted uppercase tracking-widest mb-6 flex items-center gap-2"><i data-lucide="calculator" class="w-4 h-4 text-[var(--yellow)]"></i> Quick Converter</h3>
+                            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                                <input id="conv-amount" type="number" placeholder="1.00" class="bg-zinc-50 dark:bg-black border border-main rounded-2xl p-4 text-sm outline-none focus:border-[var(--yellow)]">
+                                <select id="conv-base" class="bg-zinc-50 dark:bg-black border border-main rounded-2xl p-4 text-sm outline-none">
+                                    <option value="btc-bitcoin">Bitcoin (BTC)</option>
+                                    <option value="eth-ethereum">Ethereum (ETH)</option>
+                                    <option value="sol-solana">Solana (SOL)</option>
+                                </select>
+                                <select id="conv-quote" class="bg-zinc-50 dark:bg-black border border-main rounded-2xl p-4 text-sm outline-none">
+                                    <option value="usd-us-dollars">US Dollar (USD)</option>
+                                    <option value="eth-ethereum">Ethereum (ETH)</option>
+                                    <option value="btc-bitcoin">Bitcoin (BTC)</option>
+                                </select>
+                                <button onclick="app.runConversion()" class="bg-indigo-600 text-white rounded-2xl font-black text-xs uppercase hover:bg-indigo-700 transition-all">Convert</button>
+                            </div>
+                            ${this.conversionResult ? `
+                                <div class="mt-6 p-6 bg-zinc-50 dark:bg-black/40 rounded-2xl border border-main flex justify-between items-center animate-in slide-in-from-top-2">
+                                    <span class="text-xs text-muted font-bold uppercase">Converted Result</span>
+                                    <span class="text-2xl font-black text-[var(--yellow)]">${this.conversionResult.price.toLocaleString()} <span class="text-xs">${this.conversionResult.quote_currency_name}</span></span>
+                                </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                </div>`;
+            },
+
+            renderMarkets(el) {
+                const search = this.marketSearch.toLowerCase();
+                el.innerHTML = `
+                <div class="flex-1 overflow-y-auto p-4 md:p-10 space-y-8 pb-32">
+                    <div class="max-w-5xl mx-auto space-y-6">
+                        <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                            <div class="flex bg-zinc-200 dark:bg-zinc-900 p-1.5 rounded-2xl border border-main">
+                                <button onclick="app.marketSubTab='coins'; app.render();" class="px-8 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${this.marketSubTab === 'coins' ? 'bg-card text-main shadow-lg' : 'text-muted'}">Assets</button>
+                                <button onclick="app.marketSubTab='exchanges'; app.render();" class="px-8 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${this.marketSubTab === 'exchanges' ? 'bg-card text-main shadow-lg' : 'text-muted'}">Exchanges</button>
+                            </div>
+                            <div class="relative w-full md:max-w-xs group">
+                                <i data-lucide="search" class="absolute left-4 top-1/2 -translate-y-1/2 text-muted w-4 h-4 group-focus-within:text-[var(--yellow)] transition-colors"></i>
+                                <input oninput="app.marketSearch = this.value; app.render();" value="${this.marketSearch}" type="text" placeholder="Filter List..." class="w-full bg-card border border-main rounded-2xl py-4 pl-12 pr-4 text-sm outline-none focus:border-[var(--yellow)] transition-all">
+                            </div>
+                        </div>
+
+                        <div class="bg-card border border-main rounded-[2.5rem] overflow-hidden shadow-xl">
+                            ${this.marketSubTab === 'coins' ? this.renderCoinTable(search) : this.renderExchangeTable(search)}
+                        </div>
+                    </div>
+                </div>`;
+            },
+
+            renderCoinTable(search) {
+                const list = this.coins.filter(c => c.name.toLowerCase().includes(search) || c.symbol.toLowerCase().includes(search));
+                return `
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-zinc-50 dark:bg-zinc-900 text-muted text-[10px] font-black uppercase tracking-[0.2em] border-b border-main">
+                            <tr><th class="px-8 py-5">Asset</th><th class="px-8 py-5">Price</th><th class="px-8 py-5">24h Change</th><th class="px-8 py-5 text-right">Action</th></tr>
+                        </thead>
+                        <tbody class="divide-y border-main">
+                            ${list.slice(0, 30).map(c => `
+                            <tr class="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors cursor-pointer group" onclick="app.selectedCoinId='${c.id}'; app.setActiveNav('trade')">
+                                <td class="px-8 py-5">
+                                    <div class="flex items-center gap-4">
+                                        <div class="w-10 h-10 rounded-2xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center font-black text-xs text-[var(--yellow)] group-hover:bg-[var(--yellow)] group-hover:text-black transition-colors">${c.symbol[0]}</div>
+                                        <div class="flex flex-col"><span class="font-bold text-sm text-main">${c.name}</span><span class="text-[9px] text-muted font-bold uppercase">${c.symbol}</span></div>
+                                    </div>
+                                </td>
+                                <td class="px-8 py-5 font-bold text-sm text-main">${this.formatPrice(c.quotes.USD.price)}</td>
+                                <td class="px-8 py-5 font-bold text-sm ${c.quotes.USD.percent_change_24h >= 0 ? 'text-[var(--up)]' : 'text-[var(--down)]'}">${c.quotes.USD.percent_change_24h}%</td>
+                                <td class="px-8 py-5 text-right"><i data-lucide="chevron-right" class="w-5 h-5 ml-auto text-muted group-hover:text-[var(--yellow)] transition-colors"></i></td>
+                            </tr>`).join('')}
+                        </tbody>
+                    </table>
+                </div>`;
+            },
+
+            renderExchangeTable(search) {
+                const list = this.exchanges.filter(ex => ex.name.toLowerCase().includes(search));
+                return `
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead class="bg-zinc-50 dark:bg-zinc-900 text-muted text-[10px] font-black uppercase tracking-[0.2em] border-b border-main">
+                            <tr><th class="px-8 py-5">Exchange</th><th class="px-8 py-5">Global Rank</th><th class="px-8 py-5">Pairs</th><th class="px-8 py-5 text-right">Status</th></tr>
+                        </thead>
+                        <tbody class="divide-y border-main">
+                            ${list.slice(0, 30).map(ex => `
+                            <tr class="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors">
+                                <td class="px-8 py-5"><div class="flex flex-col"><span class="font-bold text-main">${ex.name}</span><span class="text-[10px] text-muted font-bold">ID: ${ex.id}</span></div></td>
+                                <td class="px-8 py-5 font-black text-sm text-main">#${ex.adjusted_rank}</td>
+                                <td class="px-8 py-5 text-sm text-muted font-bold">${ex.markets}</td>
+                                <td class="px-8 py-5 text-right">
+                                    <div class="flex items-center justify-end gap-3">
+                                        <div class="flex flex-col items-end"><span class="text-[8px] font-black uppercase text-muted">API Status</span><div class="w-2.5 h-2.5 rounded-full ${ex.api_status ? 'bg-[var(--up)]' : 'bg-[var(--down)]'}"></div></div>
+                                        <div class="flex flex-col items-end"><span class="text-[8px] font-black uppercase text-muted">Site Status</span><div class="w-2.5 h-2.5 rounded-full ${ex.website_status ? 'bg-[var(--up)]' : 'bg-[var(--down)]'}"></div></div>
+                                    </div>
+                                </td>
+                            </tr>`).join('')}
+                        </tbody>
+                    </table>
+                </div>`;
+            },
+
+            renderTrade(el) {
+                const coin = this.coins.find(c => c.id === this.selectedCoinId) || this.coins[0];
+                const holding = this.holdings[coin.id] || { amount: 0 };
+                const q = coin.quotes.USD;
+
+                el.innerHTML = `
+                <div class="flex-1 flex flex-col trade-grid bg-main overflow-hidden">
+                    <!-- Tabs Header (Mobile) -->
+                    <div class="lg:hidden flex border-b border-main bg-nav h-14">
+                        <button onclick="app.tradeViewTab='chart'; app.render();" class="flex-1 text-[10px] font-black uppercase tracking-widest ${this.tradeViewTab === 'chart' ? 'text-[var(--yellow)] border-b-2 border-[var(--yellow)]' : 'text-muted'}">Chart</button>
+                        <button onclick="app.tradeViewTab='trade'; app.render();" class="flex-1 text-[10px] font-black uppercase tracking-widest ${this.tradeViewTab === 'trade' ? 'text-[var(--yellow)] border-b-2 border-[var(--yellow)]' : 'text-muted'}">Execution</button>
+                    </div>
+
+                    <!-- Chart Panel -->
+                    <div class="flex-1 bg-card border-r border-main flex flex-col ${this.tradeViewTab === 'chart' ? 'flex' : 'hidden lg:flex'}">
+                        <div class="p-6 border-b border-main flex items-center justify-between">
+                            <div class="flex items-center gap-4">
+                                <span class="text-xl font-black text-main">${coin.symbol}/USDT</span>
+                                <span class="text-2xl font-black text-[var(--up)]">${this.formatPrice(q.price)}</span>
+                            </div>
+                            <div class="hidden sm:block text-[10px] font-black uppercase text-muted tracking-widest">
+                                24h Vol: ${this.formatCompact(q.volume_24h)}
+                            </div>
+                        </div>
+                        <div class="flex-1 p-6 relative"><canvas id="mainChart"></canvas></div>
+                    </div>
+
+                    <!-- Market Stats Panel (Desktop) -->
+                    <div class="w-full lg:w-[300px] bg-card border-r border-main flex flex-col overflow-hidden hidden lg:flex">
+                        <div class="p-4 border-b border-main text-[10px] font-black text-muted uppercase tracking-widest">Exchange Liquidity</div>
+                        <div class="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar">
+                            ${(this.coinMarkets || []).map(m => `
+                                <div class="flex justify-between items-center py-2 border-b border-main">
+                                    <span class="text-xs font-bold text-main">${m.exchange_name}</span>
+                                    <span class="text-xs font-black text-indigo-500">${m.adjusted_volume_24h_share.toFixed(1)}%</span>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+
+                    <!-- Trading Terminal -->
+                    <div class="w-full lg:w-[320px] bg-card flex flex-col p-8 space-y-8 ${this.tradeViewTab === 'trade' ? 'flex' : 'hidden lg:flex'}">
+                        <div class="bg-zinc-100 dark:bg-black/50 p-6 rounded-3xl border border-main shadow-inner">
+                            <p class="text-[10px] font-black text-muted uppercase tracking-widest mb-3">Available Simulation Cash</p>
+                            <p class="text-2xl font-black text-[var(--up)]">${this.formatPrice(this.balance)}</p>
+                        </div>
+                        
+                        <div class="space-y-4">
+                            <div class="space-y-2">
+                                <label class="text-[10px] font-black uppercase text-muted tracking-widest px-1">Order Quantity (${coin.symbol})</label>
+                                <input id="trade-amount" type="number" placeholder="0.00" class="w-full bg-zinc-50 dark:bg-black border border-main rounded-2xl py-5 px-6 text-xl font-black outline-none focus:border-[var(--yellow)]">
+                            </div>
+                            <div class="grid grid-cols-2 gap-4">
+                                <button onclick="app.executeTrade('BUY')" class="binance-btn-buy py-6 rounded-2xl font-black uppercase text-xs tracking-widest active:scale-95 transition-all shadow-lg shadow-[var(--up)]/20">Buy</button>
+                                <button onclick="app.executeTrade('SELL')" class="binance-btn-sell py-6 rounded-2xl font-black uppercase text-xs tracking-widest active:scale-95 transition-all shadow-lg shadow-[var(--down)]/20">Sell</button>
+                            </div>
+                        </div>
+
+                        <div class="mt-auto p-6 bg-zinc-100 dark:bg-black/40 rounded-3xl border border-main">
+                            <p class="text-[10px] font-black text-muted uppercase tracking-widest mb-4">Current Position</p>
+                            <div class="flex justify-between items-center">
+                                <div><p class="text-xs font-bold text-muted uppercase mb-1 leading-none">Holdings</p><p class="text-2xl font-black text-main">${holding.amount.toFixed(4)}</p></div>
+                                <div class="text-right"><p class="text-xs font-bold text-muted uppercase mb-1 leading-none">Entry Avg</p><p class="text-sm font-black text-indigo-500">${this.formatPrice(holding.avgPrice || 0)}</p></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+                this.initTradeChart(coin.id);
+                lucide.createIcons();
+            },
+
+            async initTradeChart(id) {
+                const ctx = document.getElementById('mainChart')?.getContext('2d');
+                if(!ctx) return;
+                try {
+                    const res = await fetch(`${API}/tickers/${id}/historical?start=${new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]}&interval=1d`);
+                    const history = await res.json();
+                    if(this.chart) this.chart.destroy();
+                    this.chart = new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: history.map(d => new Date(d.timestamp).toLocaleDateString()),
+                            datasets: [{
+                                data: history.map(d => d.price),
+                                borderColor: '#f3ba2f',
+                                borderWidth: 4,
+                                fill: true,
+                                backgroundColor: this.theme === 'dark' ? 'rgba(243, 186, 47, 0.05)' : 'rgba(243, 186, 47, 0.1)',
+                                tension: 0.2,
+                                pointRadius: 0
+                            }]
+                        },
+                        options: { 
+                            responsive: true, 
+                            maintainAspectRatio: false, 
+                            plugins: { legend: { display: false } }, 
+                            scales: { 
+                                x: { display: false }, 
+                                y: { 
+                                    grid: { color: this.theme === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)' },
+                                    ticks: { color: this.theme === 'dark' ? '#848e9c' : '#707a8a', font: { size: 10, weight: 'bold' } }
+                                } 
+                            } 
+                        }
+                    });
+                } catch(e) {}
+            },
+
+            executeTrade(type) {
+                const amountInput = document.getElementById('trade-amount');
+                const amount = parseFloat(amountInput.value);
+                const coin = this.coins.find(c => c.id === this.selectedCoinId);
+                if(isNaN(amount) || amount <= 0 || !coin) return;
+
+                const cost = amount * coin.quotes.USD.price;
+                if(type === 'BUY') {
+                    if(cost > this.balance) return this.notify("Not enough simulation cash!", "fail");
+                    this.balance -= cost;
+                    const h = this.holdings[coin.id] || { amount: 0, avgPrice: 0, symbol: coin.symbol };
+                    h.avgPrice = ((h.amount * h.avgPrice) + cost) / (h.amount + amount);
+                    h.amount += amount;
+                    this.holdings[coin.id] = h;
+                    this.notify(`Purchased ${amount} ${coin.symbol}`, "success");
+                } else {
+                    const h = this.holdings[coin.id];
+                    if(!h || h.amount < amount) return this.notify(`Not enough ${coin.symbol} to sell`, "fail");
+                    this.balance += cost;
+                    h.amount -= amount;
+                    if(h.amount <= 0) delete this.holdings[coin.id];
+                    this.notify(`Sold ${amount} ${coin.symbol}`, "success");
+                }
+                this.render();
+            },
+
+            renderPortfolio(el) {
+                const equity = this.getTotalEquity();
+                el.innerHTML = `
+                <div class="flex-1 overflow-y-auto p-4 md:p-10 space-y-8 pb-32">
+                    <div class="max-w-4xl mx-auto space-y-8">
+                        <div class="bg-card p-10 rounded-[3rem] border border-main flex flex-col md:flex-row justify-between items-center gap-8 shadow-2xl">
+                            <div>
+                                <p class="text-muted text-[10px] font-black uppercase tracking-widest mb-1">Portfolio Valuation</p>
+                                <h2 class="text-4xl md:text-5xl font-black text-main">${this.formatPrice(equity)}</h2>
+                            </div>
+                            <div class="flex gap-4">
+                                <div class="text-right">
+                                    <p class="text-[10px] text-muted font-black uppercase">Fiat (USDT)</p>
+                                    <p class="font-black text-2xl text-[var(--up)]">${this.formatPrice(this.balance)}</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="space-y-4">
+                            <h3 class="font-black uppercase tracking-widest text-[10px] text-muted px-4">Active Trading Positions</h3>
+                            ${Object.keys(this.holdings).length > 0 ? Object.keys(this.holdings).map(id => {
+                                const h = this.holdings[id];
+                                const c = this.coins.find(coin => coin.id === id);
+                                if(!c) return '';
+                                const currentVal = h.amount * c.quotes.USD.price;
+                                const pnl = currentVal - (h.amount * h.avgPrice);
+                                return `
+                                <div onclick="app.selectedCoinId='${id}'; app.setActiveNav('trade')" class="bg-card p-8 rounded-[2.5rem] border border-main flex justify-between items-center hover:border-indigo-500 transition-all cursor-pointer group shadow-sm">
+                                    <div class="flex items-center gap-5">
+                                        <div class="w-16 h-16 rounded-2xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center font-black text-2xl text-[var(--yellow)] group-hover:bg-indigo-600 group-hover:text-white transition-all">${h.symbol[0]}</div>
+                                        <div><p class="font-black text-2xl text-main leading-none mb-1">${c.name}</p><p class="text-xs text-muted font-bold uppercase tracking-widest">${h.amount.toFixed(4)} ${h.symbol}</p></div>
+                                    </div>
+                                    <div class="text-right">
+                                        <p class="font-black text-2xl ${pnl >= 0 ? 'text-[var(--up)]' : 'text-[var(--down)]'}">${pnl >= 0 ? '+' : ''}${this.formatPrice(pnl)}</p>
+                                        <p class="text-[9px] font-black uppercase text-muted tracking-widest">Unrealized PnL</p>
+                                    </div>
+                                </div>`;
+                            }).join('') : '<div class="py-20 text-center opacity-30 italic font-black uppercase tracking-widest text-xs">Wallet empty</div>'}
+                        </div>
+                    </div>
+                </div>`;
+            }
+        };
+
+        window.onload = () => app.init();
+    </script>
+</body>
+</html>
